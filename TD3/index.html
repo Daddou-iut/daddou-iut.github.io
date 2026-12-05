@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>TD3 - Terre</title>
+<style>body { margin: 0; }</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const API_KEY = 'rc_live_3c016bda6b3d41239f68bcac382a955a';
+
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.z = 3;
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(5, 3, 5);
+scene.add(sun);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.5;
+
+const loader = new THREE.TextureLoader();
+const texture = await loader.loadAsync('./earth_day_4096.jpg');
+texture.colorSpace = THREE.SRGBColorSpace;
+
+const earth = new THREE.Mesh(
+  new THREE.SphereGeometry(1, 64, 64),
+  new THREE.MeshPhongMaterial({ map: texture })
+);
+scene.add(earth);
+
+function animate() {
+  controls.update();
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(animate);
+
+function latLonToXYZ(lat, lon, r) {
+  const phi = THREE.MathUtils.degToRad(lat);
+  const theta = THREE.MathUtils.degToRad(lon);
+  return new THREE.Vector3(
+    r * Math.cos(phi) * Math.cos(theta),
+    r * Math.sin(phi),
+    -r * Math.cos(phi) * Math.sin(theta)
+  );
+}
+
+function addMarker(lat, lon, color) {
+  const marker = new THREE.Mesh(
+    new THREE.SphereGeometry(0.02, 16, 16),
+    new THREE.MeshBasicMaterial({ color })
+  );
+  marker.position.copy(latLonToXYZ(lat, lon, 1.01));
+  scene.add(marker);
+}
+
+function addFlag(lat, lon, url) {
+  const flagTexture = loader.load(url);
+  flagTexture.colorSpace = THREE.SRGBColorSpace;
+  const flag = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.12, 0.08),
+    new THREE.MeshBasicMaterial({ map: flagTexture, side: THREE.DoubleSide })
+  );
+  const pos = latLonToXYZ(lat, lon, 1.06);
+  flag.position.copy(pos);
+  flag.lookAt(pos.clone().multiplyScalar(2));
+  scene.add(flag);
+}
+
+navigator.geolocation.getCurrentPosition(pos => {
+  addMarker(pos.coords.latitude, pos.coords.longitude, 0xff0000);
+});
+
+let offset = 0;
+let more = true;
+while (more) {
+  const response = await fetch(`https://api.restcountries.com/countries/v5?limit=100&offset=${offset}&api_key=${API_KEY}`);
+  const json = await response.json();
+  json.data.objects.forEach(country => {
+    if (!country.coordinates || !country.codes?.alpha_2) return;
+    addMarker(country.coordinates.lat, country.coordinates.lng, 0xffff00);
+    addFlag(country.coordinates.lat, country.coordinates.lng, `https://flagcdn.com/w160/${country.codes.alpha_2.toLowerCase()}.png`);
+  });
+  more = json.data.meta.more;
+  offset += 100;
+}
+const json = await response.json();
+json.data.objects.forEach(country => {
+  addMarker(country.coordinates.lat, country.coordinates.lng, 0xffff00);
+  addFlag(country.coordinates.lat, country.coordinates.lng, `https://flagcdn.com/w160/${country.codes.alpha_2.toLowerCase()}.png`);
+});
+</script>
+</body>
+</html>
