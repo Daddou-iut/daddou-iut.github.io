@@ -22,6 +22,7 @@ const texture = await textureloader.loadAsync('winnie_is_me.jpg');
 var material = new THREE.MeshBasicMaterial( {map: texture} );
 var geometry = new THREE.BoxGeometry( 1, 1, 1 );
 var cube = new THREE.Mesh( geometry, material );
+cube.position.x = -2;
 cube.rotation.order = 'YXZ';
 
 window.addEventListener('deviceorientation', (event) => {
