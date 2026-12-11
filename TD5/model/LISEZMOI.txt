@@ -1,0 +1,12 @@
+Mettre ici les 3 fichiers exportés depuis Teachable Machine
+(Export Model > Tensorflow.js > Download, puis dézipper) :
+
+  model.json
+  weights.bin
+  metadata.json
+
+Noms des classes à utiliser dans Teachable Machine :
+  Tour Eiffel, Colisée, Statue de la Liberté, Big Ben, Taj Mahal, La Mecque, Rien
+
+Tant que ce dossier ne contient pas model.json, l'app fonctionne en mode test
+(liste déroulante sur l'écran de scan). Voir README.md, section 4.

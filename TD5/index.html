@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<!--
+  GéoLens — TD5 (R506, IA)
+  Vise un monument avec la caméra : une IA le reconnaît, puis l'app le situe
+  sur un globe 3D (TD3), sur une carte Leaflet (TD1) et avec une boussole 3D (TD2/TD4).
+
+  Structure : 3 écrans (<section class="ecran">), un seul visible à la fois.
+  Tout le JavaScript est dans js/, point d'entrée : js/main.js
+-->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>GéoLens — TD5</title>
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@2.0.0-beta.6/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+
+  <!--
+    Versions figées (pas de "@latest") : une mise à jour d'une librairie ne peut
+    pas casser le projet du jour au lendemain.
+    ml5 n'est PAS chargé ici : il pèse ~1,2 Mo compressé, il est chargé en
+    arrière-plan par js/ia.js pour ne pas bloquer l'affichage de la page.
+  -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+      "leaflet": "https://cdn.jsdelivr.net/npm/leaflet@2.0.0-beta.6/dist/leaflet.js"
+    }
+  }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+
+  <!-- ÉCRAN 1 : accueil. Le clic sur "Démarrer" est obligatoire :
+       iOS n'autorise la boussole et la caméra qu'après un geste de l'utilisateur. -->
+  <section id="ecran-accueil" class="ecran actif">
+    <h1>GéoLens</h1>
+    <p>Vise un monument (en vrai ou en photo sur un écran).<br>
+       L'IA le reconnaît et te montre où il est par rapport à toi.</p>
+    <button id="btn-demarrer" class="bouton-principal">Démarrer</button>
+    <p id="etat-ia" class="petit">Chargement de l'IA…</p>
+    <p class="petit">Autorise la caméra, la position et l'orientation quand le navigateur le demande.</p>
+  </section>
+
+  <!-- ÉCRAN 2 : scan. La vidéo remplit l'écran, l'IA analyse le centre de l'image. -->
+  <section id="ecran-scan" class="ecran">
+    <video id="video" autoplay playsinline muted></video>
+    <div class="viseur" aria-hidden="true"></div>
+    <div class="bandeau-bas">
+      <p id="label-ia">Centre le monument dans le cadre</p>
+      <div class="jauge"><div id="jauge-remplie"></div></div>
+      <label class="petit">Mode test :
+        <select id="choix-simule">
+          <option value="">— simuler un monument —</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <!-- ÉCRAN 3 : résultat. La fiche, puis 3 vues dans des onglets. -->
+  <section id="ecran-resultat" class="ecran">
+    <div class="fiche">
+      <img id="fiche-photo" alt="">
+      <div>
+        <h2><img id="fiche-drapeau" alt="" width="32" height="24"> <span id="fiche-nom"></span></h2>
+        <p id="fiche-distance"></p>
+        <p id="fiche-position" class="petit"></p>
+      </div>
+    </div>
+    <p id="fiche-resume"></p>
+    <div class="actions">
+      <a id="fiche-lien" target="_blank" rel="noopener">Wikipédia</a>
+      <button id="btn-ecouter">Écouter</button>
+      <button id="btn-rescanner">Nouveau scan</button>
+    </div>
+
+    <nav class="onglets">
+      <button data-vue="globe" class="actif">Globe</button>
+      <button data-vue="carte">Carte</button>
+      <button data-vue="boussole">Boussole</button>
+    </nav>
+    <div id="vue-globe" class="vue actif"></div>
+    <div id="vue-carte" class="vue"></div>
+    <div id="vue-boussole" class="vue"><p id="boussole-texte" class="petit"></p></div>
+  </section>
+
+</body>
+</html>

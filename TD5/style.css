@@ -1,0 +1,106 @@
+/* GéoLens — styles. Pensé d'abord pour un téléphone en mode portrait. */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: #111;
+  color: #eee;
+}
+
+button, select, a.bouton, #fiche-lien {
+  font: inherit;
+  padding: 0.5em 0.9em;
+  border: 1px solid #555;
+  border-radius: 8px;
+  background: #222;
+  color: #eee;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.petit { font-size: 0.85em; color: #aaa; }
+
+/* Un seul écran visible à la fois : main.js déplace la classe "actif". */
+.ecran { display: none; min-height: 100dvh; }
+.ecran.actif { display: flex; flex-direction: column; }
+
+/* ---------- Accueil ---------- */
+#ecran-accueil {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 2em;
+  gap: 1em;
+}
+.bouton-principal {
+  font-size: 1.3em;
+  padding: 0.7em 2em;
+  background: #f5a623;
+  color: #111;
+  border: none;
+}
+
+/* ---------- Scan ---------- */
+#ecran-scan { position: relative; overflow: hidden; height: 100dvh; }
+
+/* object-fit: cover = la vidéo remplit l'écran sans être déformée (les bords sont rognés) */
+#video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* Cadre indicatif : l'IA analyse un carré au centre de l'image */
+.viseur {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: min(75vw, 60vh);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 3px solid rgba(255, 255, 255, 0.8);
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+.bandeau-bas {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  padding: 1em 1em calc(1em + env(safe-area-inset-bottom));
+  background: rgba(0, 0, 0, 0.6);
+  text-align: center;
+}
+#label-ia { margin: 0 0 0.5em; font-size: 1.2em; }
+
+.jauge { height: 8px; background: #333; border-radius: 4px; overflow: hidden; margin-bottom: 0.8em; }
+#jauge-remplie { height: 100%; width: 0; background: #f5a623; transition: width 0.15s; }
+#jauge-remplie.sure { background: #4caf50; }
+
+/* ---------- Résultat ---------- */
+#ecran-resultat { padding: 1em; gap: 0.6em; }
+
+.fiche { display: flex; gap: 1em; align-items: center; }
+#fiche-photo { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; background: #222; }
+#fiche-photo:not([src]) { display: none; }
+.fiche h2 { margin: 0 0 0.3em; font-size: 1.3em; }
+#fiche-drapeau { vertical-align: middle; border-radius: 3px; }
+#fiche-distance { margin: 0; color: #f5a623; }
+#fiche-resume { margin: 0; line-height: 1.4; }
+
+.actions { display: flex; gap: 0.5em; flex-wrap: wrap; }
+
+.onglets { display: flex; gap: 0.3em; }
+.onglets button { flex: 1; }
+.onglets button.actif { background: #f5a623; color: #111; border-color: #f5a623; }
+
+/* Les 3 vues ont une hauteur fixe : Leaflet et Three.js ont besoin d'une taille connue. */
+.vue { display: none; height: 45vh; min-height: 260px; border-radius: 8px; overflow: hidden; background: #000; position: relative; }
+.vue.actif { display: block; }
+.vue canvas { display: block; }
+
+#boussole-texte {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  margin: 0;
+  padding: 0.6em;
+  background: rgba(0, 0, 0, 0.6);
+  text-align: center;
+}
+#boussole-texte.droit-devant { color: #4caf50; font-weight: bold; }
