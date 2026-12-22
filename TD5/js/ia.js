@@ -1,185 +1,153 @@
 /**
- * ia.js — reconnaissance des monuments avec ml5.js + un modèle Teachable Machine.
+ * ia.js — les deux réseaux de neurones de MediaPipe (Google), déjà entraînés :
+ *   - Gesture Recognizer : les 21 points de la main + le geste (Thumb_Up, Victory…) ;
+ *   - Object Detector (EfficientDet-Lite0) : les objets de l'image parmi 80 sortes
+ *     (personne, chaise, vélo…) avec leur rectangle.
  *
- * Principe :
- *   1. Teachable Machine (site de Google, sans code) entraîne un petit réseau
- *      de neurones sur NOS photos. C'est du "transfer learning" : on part de
- *      MobileNet, déjà entraîné sur des millions d'images, et on ne réentraîne
- *      que la dernière couche pour qu'elle distingue nos classes.
- *   2. On exporte le modèle (model.json + weights.bin + metadata.json) dans TD5/model/.
- *   3. ml5.js le charge et le fait tourner DANS le navigateur (TensorFlow.js
- *      sur la carte graphique, via WebGL). Aucune image n'est envoyée à un serveur.
+ * Tout tourne dans le navigateur (WebAssembly + carte graphique) : les images de la
+ * caméra ne quittent jamais l'appareil. Seuls le code et les modèles (~16 Mo) sont téléchargés.
  *
- * Trois pièges de ml5 1.5.1 (vérifiés dans son code source et en test), contournés ici :
- *   - ml5.imageClassifier() ne reconnaît un modèle perso que si on lui passe une
- *     URL ABSOLUE (https://...). Avec "./model/model.json", il charge MobileNet
- *     à la place, sans erreur !
- *   - sans p5.js, ml5.imageClassifier() renvoie une promesse : il faut un await ;
- *   - ml5 étire l'image en 224×224, alors que Teachable Machine s'entraîne sur un
- *     carré découpé au centre. Une vidéo 640×480 serait donc déformée. On fait
- *     nous-mêmes la découpe carrée dans un petit canvas.
+ * Une analyse BLOQUE la page pendant qu'elle tourne. On n'en lance donc qu'une par image
+ * (main OU objets, celle qui attend depuis le plus longtemps), et on espace les analyses
+ * si la machine est lente : le son et l'affichage doivent rester fluides.
  */
 
-import { normaliser, ID_RIEN } from './monuments.js';
+// Version FIGÉE (jamais « @latest ») : l'API vérifiée est celle de cette version (vision.d.ts).
+const VERSION = '1.3.0';
+const BASE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
+const MODELES = {
+  main: 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task',
+  objets: 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite',
+};
 
-const URL_ML5 = 'https://cdn.jsdelivr.net/npm/ml5@1.5.1/dist/ml5.min.js';
+/** Points de la paume (poignet + bases des doigts) : leur moyenne bouge peu quand les doigts changent. */
+const PAUME = [0, 5, 9, 13, 17];
 
-// import.meta.url = adresse de CE fichier → on en déduit l'URL absolue du modèle
-const URL_MODELE = new URL('../model/model.json', import.meta.url).href;
+/** Intervalle minimal entre deux analyses : 15 par seconde pour la main, 7 pour les objets. */
+const taches = {
+  main: { modele: null, min: 66, intervalle: 66, prochaine: 0, tempsVideo: -1, echecs: 0, panne: false, derniere: 0, ecart: 66 },
+  objets: { modele: null, min: 140, intervalle: 140, prochaine: 0, tempsVideo: -1, echecs: 0, panne: false },
+};
 
-/** Taille d'entrée de MobileNet, donc de Teachable Machine. */
-const TAILLE = 224;
+let mediapipe = null;
+let fichiers = null;
 
-/**
- * 5 analyses par seconde suffisent pour une scène quasi immobile.
- * Analyser les 30 ou 60 images/s de la caméra ferait chauffer le téléphone
- * pour un résultat identique.
- */
-const INTERVALLE_MS = 200;
-
-/** Un monument est validé s'il sort NB_CONFIRMATIONS fois d'affilée avec une confiance ≥ SEUIL. */
-const SEUIL_CONFIANCE = 0.85;
-const NB_CONFIRMATIONS = 5; // 5 × 200 ms ≈ 1 seconde stable
-
-/**
- * Les images prises avec la webcam dans Teachable Machine sont retournées
- * (effet miroir). On retourne donc aussi l'image analysée pour être dans les
- * mêmes conditions. Si tu entraînes avec des fichiers importés (Upload),
- * mets false.
- */
-const MIROIR = true;
-
-let classifieur = null;
-let promesseChargement = null;
-let minuteur = null;
-let session = 0; // incrémenté à chaque arrêt : invalide les analyses en cours
-
-// Canvas hors écran, réutilisé à chaque analyse (pas de nouvel objet par image)
-const canvas = document.createElement('canvas');
-canvas.width = canvas.height = TAILLE;
-const ctx = canvas.getContext('2d');
-
-/* =========================================================================
- * CHARGEMENT
- * ========================================================================= */
-
-/**
- * Lance le chargement de ml5 et du modèle, une seule fois.
- * Appelé dès l'ouverture de la page : quand l'utilisateur clique sur
- * "Démarrer", tout est souvent déjà prêt.
- * @returns {Promise<boolean>} true si le modèle est utilisable
- */
-export function prechargerModele() {
-  promesseChargement ??= charger();
-  return promesseChargement;
+async function preparer() {
+  mediapipe ??= await import(`${BASE}/vision_bundle.mjs`);
+  fichiers ??= await mediapipe.FilesetResolver.forVisionTasks(`${BASE}/wasm`);
 }
 
-async function charger() {
+/** Carte graphique d'abord ; sans WebGL utilisable (vieux PC), le processeur, plus lent mais sûr. */
+async function creer(Tache, options) {
   try {
-    // 1. Le modèle existe-t-il ? (sinon : mode test uniquement, inutile de télécharger ml5)
-    const reponse = await fetch(URL_MODELE);
-    if (!reponse.ok) {
-      console.warn(`Pas de modèle dans model/ (HTTP ${reponse.status}) : seul le mode test est disponible.`);
-      return false;
-    }
-    // 2. ml5 (contient TensorFlow.js)
-    await chargerScript(URL_ML5);
-    // 3. Le modèle Teachable Machine (lit aussi metadata.json pour les noms des classes).
-    // Sans p5.js, ml5 1.x renvoie une PROMESSE (et non le classifieur) : d'où le await.
-    classifieur = await ml5.imageClassifier(URL_MODELE);
-    // ml5 ne lève pas d'erreur si le chargement échoue : il range l'erreur dans .model
-    if (!classifieur.model || classifieur.model instanceof Error) throw classifieur.model;
-    return true;
+    return await Tache.createFromOptions(fichiers, { ...options, baseOptions: { ...options.baseOptions, delegate: 'GPU' } });
   } catch (erreur) {
-    console.error("Impossible de charger l'IA :", erreur);
-    return false;
+    console.warn('MediaPipe : GPU indisponible, passage au CPU', erreur);
+    return Tache.createFromOptions(fichiers, { ...options, baseOptions: { ...options.baseOptions, delegate: 'CPU' } });
   }
 }
 
-/** Ajoute une balise <script> classique et attend qu'elle soit exécutée. */
-function chargerScript(url) {
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = url;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error(`Échec du chargement de ${url}`));
-    document.head.append(script);
+export async function chargerGestes() {
+  await preparer();
+  taches.main.modele = await creer(mediapipe.GestureRecognizer, {
+    baseOptions: { modelAssetPath: MODELES.main },
+    runningMode: 'VIDEO',
+    numHands: 1,
+    minHandDetectionConfidence: 0.6,
+    minHandPresenceConfidence: 0.6,
+    minTrackingConfidence: 0.5,
   });
 }
 
-/* =========================================================================
- * RECONNAISSANCE
- * ========================================================================= */
-
-/**
- * Analyse la vidéo en continu.
- * @param {HTMLVideoElement} video
- * @param {object} rappels
- * @param {(label:string, confiance:number) => void} rappels.surResultat appelé à chaque analyse
- * @param {(label:string) => void} rappels.surReconnu appelé UNE fois quand un monument est validé
- */
-export function demarrerReconnaissance(video, { surResultat, surReconnu }) {
-  arreterReconnaissance();
-  const maSession = session;
-  const historique = [];
-  let analyseEnCours = false;
-
-  minuteur = setInterval(async () => {
-    // Une seule analyse à la fois : si le téléphone est lent, on saute un tour
-    // au lieu d'empiler les analyses en retard.
-    if (analyseEnCours || video.readyState < 2) return;
-    analyseEnCours = true;
-
-    let resultats;
-    try {
-      preparerImage(video);
-      resultats = await classifieur.classify(canvas); // triés du plus probable au moins probable
-    } catch (erreur) {
-      console.warn('Analyse ratée, on réessaie au tour suivant :', erreur);
-      return;
-    } finally {
-      analyseEnCours = false;
-    }
-    if (maSession !== session) return; // arrêté pendant l'analyse
-
-    const { label, confidence } = resultats[0];
-    surResultat(String(label), confidence);
-
-    // Historique des derniers résultats "sûrs" (null = pas sûr ou "Rien")
-    const sur = confidence >= SEUIL_CONFIANCE && normaliser(label) !== ID_RIEN;
-    historique.push(sur ? String(label) : null);
-    if (historique.length > NB_CONFIRMATIONS) historique.shift();
-
-    const stable = historique.length === NB_CONFIRMATIONS
-                && historique.every(l => l !== null && l === historique[0]);
-    if (stable) {
-      arreterReconnaissance();
-      surReconnu(historique[0]);
-    }
-  }, INTERVALLE_MS);
+export async function chargerObjets() {
+  await preparer();
+  taches.objets.modele = await creer(mediapipe.ObjectDetector, {
+    baseOptions: { modelAssetPath: MODELES.objets },
+    runningMode: 'VIDEO',
+    scoreThreshold: 0.35,
+    maxResults: 10,
+  });
 }
 
-export function arreterReconnaissance() {
-  clearInterval(minuteur);
-  minuteur = null;
-  session++;
+export function pret(nom) {
+  return Boolean(taches[nom].modele) && !taches[nom].panne;
+}
+
+/** Le modèle s'est chargé mais chaque analyse échoue (ex. : navigateur sans WebGL). */
+export function enPanne(nom) {
+  return taches[nom].panne;
 }
 
 /**
- * Copie le carré central de la vidéo dans le canvas 224×224.
- * C'est exactement ce que fait Teachable Machine pendant l'entraînement.
+ * Temps RÉEL entre deux analyses de la main (ms) : sert à régler la tolérance « main perdue ».
+ * Avec la caméra arrière, une détection d'objets s'intercale entre deux analyses de la main :
+ * l'écart réel est bien plus grand que l'intervalle prévu. On garde le pire écart récent
+ * (il redescend doucement), sinon un geste tenu (✌️, 👍) serait « perdu » entre deux analyses.
  */
-function preparerImage(video) {
-  const l = video.videoWidth, h = video.videoHeight;
-  const cote = Math.min(l, h);
-  ctx.save();
-  if (MIROIR) {
-    ctx.translate(TAILLE, 0);
-    ctx.scale(-1, 1);
+export function ecartMain() {
+  return taches.main.ecart;
+}
+
+/** Temps entre deux analyses d'objets (ms) : sert à régler la persistance d'un obstacle. */
+export function intervalleObjets() {
+  return taches.objets.intervalle;
+}
+
+/**
+ * Lance au plus UNE analyse sur l'image courante.
+ * objets : faut-il aussi chercher les objets (caméra arrière) ?
+ * Renvoie null, { type: 'main', main } ou { type: 'objets', detections, largeur, hauteur }.
+ */
+export function analyser(video, t, { objets = false } = {}) {
+  if (!video || video.readyState < 2) return null;
+  const candidates = [];
+  if (pret('main')) candidates.push('main');
+  if (objets && pret('objets')) candidates.push('objets');
+  const dues = candidates.filter((nom) => t >= taches[nom].prochaine && video.currentTime !== taches[nom].tempsVideo);
+  if (!dues.length) return null;
+  const nom = dues.sort((a, b) => taches[a].prochaine - taches[b].prochaine)[0];
+  const tache = taches[nom];
+  tache.tempsVideo = video.currentTime;
+  if (nom === 'main') {
+    tache.ecart = Math.max(tache.min, Math.min(3000, t - tache.derniere), tache.ecart * 0.9);
+    tache.derniere = t;
   }
-  ctx.drawImage(video, (l - cote) / 2, (h - cote) / 2, cote, cote, 0, 0, TAILLE, TAILLE);
-  ctx.restore();
-}
+  const debut = performance.now();
+  let resultat;
+  try {
+    resultat = nom === 'main' ? tache.modele.recognizeForVideo(video, t) : tache.modele.detectForVideo(video, t);
+  } catch (erreur) {
+    console.warn(`MediaPipe (${nom}) : analyse impossible`, erreur);
+    tache.prochaine = t + 500;
+    // Une erreur isolée arrive (changement de caméra…). Dix de suite : ça ne marchera pas ici
+    // (MediaPipe a besoin de WebGL même sans carte graphique). On arrête et on le DIT.
+    if (++tache.echecs < 10) return null;
+    tache.panne = true;
+    return { type: 'panne', nom };
+  }
+  tache.echecs = 0;
+  // Machine lente : on espace pour laisser au moins un tiers du temps au son et au dessin.
+  tache.intervalle = Math.max(tache.min, (performance.now() - debut) * 1.5);
+  tache.prochaine = t + tache.intervalle;
 
-/** Seuil exposé pour l'affichage (la jauge passe au vert au-dessus). */
-export const SEUIL = SEUIL_CONFIANCE;
+  if (nom === 'objets') {
+    return { type: 'objets', detections: resultat.detections ?? [], largeur: video.videoWidth, hauteur: video.videoHeight };
+  }
+  const points = resultat.landmarks?.[0];
+  if (!points) return { type: 'main', main: { presente: false } };
+  let x = 0, y = 0;
+  for (const i of PAUME) { x += points[i].x; y += points[i].y; }
+  const meilleur = resultat.gestures?.[0]?.[0];
+  return {
+    type: 'main',
+    main: {
+      presente: true,
+      geste: meilleur?.categoryName || 'None',
+      score: meilleur?.score ?? 0,
+      // Coordonnées BRUTES de l'image (0 à 1) : c'est gestes.js qui sait s'il faut retourner.
+      x: x / PAUME.length,
+      y: y / PAUME.length,
+      points,
+    },
+  };
+}

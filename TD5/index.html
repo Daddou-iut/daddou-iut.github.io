@@ -1,91 +1,123 @@
 <!DOCTYPE html>
 <!--
-  GéoLens — TD5 (R506, IA)
-  Vise un monument avec la caméra : une IA le reconnaît, puis l'app le situe
-  sur un globe 3D (TD3), sur une carte Leaflet (TD1) et avec une boussole 3D (TD2/TD4).
+  Écho — TD5 (R506, IA)
+  Un assistant pour personnes aveugles ou malvoyantes, piloté par les gestes de la main :
+  il décrit ce qu'il y a devant, dit les couleurs, lit le texte, donne l'heure,
+  et prévient des obstacles par des bips graves (son 3D).
+  IA : MediaPipe (gestes + objets) et Tesseract (lecture), tout dans le navigateur.
 
-  Structure : 3 écrans (<section class="ecran">), un seul visible à la fois.
+  2 écrans (<section class="ecran">), un seul visible à la fois.
   Tout le JavaScript est dans js/, point d'entrée : js/main.js
 -->
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>GéoLens — TD5</title>
-
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@2.0.0-beta.6/dist/leaflet.css">
+  <meta name="theme-color" content="#0b1018">
+  <meta name="description" content="Écho : un assistant pour personnes aveugles, piloté par les gestes de la main.">
+  <title>Écho — assistant pour personnes aveugles</title>
   <link rel="stylesheet" href="style.css">
-
-  <!--
-    Versions figées (pas de "@latest") : une mise à jour d'une librairie ne peut
-    pas casser le projet du jour au lendemain.
-    ml5 n'est PAS chargé ici : il pèse ~1,2 Mo compressé, il est chargé en
-    arrière-plan par js/ia.js pour ne pas bloquer l'affichage de la page.
-  -->
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-      "leaflet": "https://cdn.jsdelivr.net/npm/leaflet@2.0.0-beta.6/dist/leaflet.js"
-    }
-  }
-  </script>
+  <!-- Aucune librairie ici : MediaPipe et Tesseract sont chargés à la demande par js/ia.js
+       et js/lecture.js, pour que la page s'ouvre tout de suite. -->
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
 
-  <!-- ÉCRAN 1 : accueil. Le clic sur "Démarrer" est obligatoire :
-       iOS n'autorise la boussole et la caméra qu'après un geste de l'utilisateur. -->
-  <section id="ecran-accueil" class="ecran actif">
-    <h1>GéoLens</h1>
-    <p>Vise un monument (en vrai ou en photo sur un écran).<br>
-       L'IA le reconnaît et te montre où il est par rapport à toi.</p>
-    <button id="btn-demarrer" class="bouton-principal">Démarrer</button>
-    <p id="etat-ia" class="petit">Chargement de l'IA…</p>
-    <p class="petit">Autorise la caméra, la position et l'orientation quand le navigateur le demande.</p>
-  </section>
+  <!-- ÉCRAN 1 : accueil. Le bouton est énorme et prend le focus : on le trouve en
+       appuyant sur Entrée, ou en touchant le milieu de l'écran. -->
+  <section id="ecran-accueil" class="ecran actif" aria-labelledby="titre">
+    <div class="colonne">
+      <p class="logo" aria-hidden="true">👋🔊</p>
+      <h1 id="titre">Écho</h1>
+      <p class="sous-titre">L'assistant qui regarde pour toi, piloté avec la main.</p>
+      <p>
+        Écho décrit ce qu'il y a devant toi, dit la couleur d'un vêtement, lit un texte, donne
+        l'heure, et te prévient des obstacles par des <strong>bips graves</strong>. Tu le commandes
+        avec des <strong>gestes de la main</strong> devant la caméra : pas besoin de trouver un bouton.
+      </p>
 
-  <!-- ÉCRAN 2 : scan. La vidéo remplit l'écran, l'IA analyse le centre de l'image. -->
-  <section id="ecran-scan" class="ecran">
-    <video id="video" autoplay playsinline muted></video>
-    <div class="viseur" aria-hidden="true"></div>
-    <div class="bandeau-bas">
-      <p id="label-ia">Centre le monument dans le cadre</p>
-      <div class="jauge"><div id="jauge-remplie"></div></div>
-      <label class="petit">Mode test :
-        <select id="choix-simule">
-          <option value="">— simuler un monument —</option>
-        </select>
-      </label>
-    </div>
-  </section>
+      <button id="btn-commencer" class="bouton-principal" autofocus>
+        Commencer
+        <span class="petit">touche ici ou appuie sur Entrée</span>
+      </button>
 
-  <!-- ÉCRAN 3 : résultat. La fiche, puis 3 vues dans des onglets. -->
-  <section id="ecran-resultat" class="ecran">
-    <div class="fiche">
-      <img id="fiche-photo" alt="">
-      <div>
-        <h2><img id="fiche-drapeau" alt="" width="32" height="24"> <span id="fiche-nom"></span></h2>
-        <p id="fiche-distance"></p>
-        <p id="fiche-position" class="petit"></p>
+      <p class="conseil">🎧 Avec un casque, les bips viennent du côté de l'obstacle.</p>
+
+      <div class="reglages">
+        <label class="option">
+          <input type="checkbox" id="case-voix" checked>
+          Voix intégrée (décoche si tu utilises déjà un lecteur d'écran)
+        </label>
+        <label class="option">
+          Débit de la voix
+          <select id="choix-debit">
+            <option value="0.9">lent</option>
+            <option value="1.1">normal</option>
+            <option value="1.4">rapide</option>
+            <option value="1.8">très rapide</option>
+          </select>
+        </label>
       </div>
-    </div>
-    <p id="fiche-resume"></p>
-    <div class="actions">
-      <a id="fiche-lien" target="_blank" rel="noopener">Wikipédia</a>
-      <button id="btn-ecouter">Écouter</button>
-      <button id="btn-rescanner">Nouveau scan</button>
-    </div>
 
-    <nav class="onglets">
-      <button data-vue="globe" class="actif">Globe</button>
-      <button data-vue="carte">Carte</button>
-      <button data-vue="boussole">Boussole</button>
-    </nav>
-    <div id="vue-globe" class="vue actif"></div>
-    <div id="vue-carte" class="vue"></div>
-    <div id="vue-boussole" class="vue"><p id="boussole-texte" class="petit"></p></div>
+      <details class="memo">
+        <summary>Les gestes et le clavier</summary>
+        <table>
+          <caption>Devant la caméra de l'écran (ou devant la caméra arrière pour ✌️).</caption>
+          <tr><th scope="row">👋 Balayer vers la droite</th><td>option suivante</td><td><kbd>→</kbd></td></tr>
+          <tr><th scope="row">👋 Balayer vers la gauche</th><td>option précédente</td><td><kbd>←</kbd></td></tr>
+          <tr><th scope="row">👍 Pouce levé</th><td>valider</td><td><kbd>Entrée</kbd></td></tr>
+          <tr><th scope="row">✊ Poing fermé</th><td>stop, la voix se tait</td><td><kbd>S</kbd></td></tr>
+          <tr><th scope="row">☝️ Index levé</th><td>répéter</td><td><kbd>R</kbd></td></tr>
+          <tr><th scope="row">✌️ V</th><td>retourner la caméra (ou double-tape sur l'écran)</td><td><kbd>C</kbd></td></tr>
+          <tr><th scope="row">🤟 Je t'aime</th><td>aide</td><td><kbd>H</kbd></td></tr>
+        </table>
+        <p>Pour balayer, garde d'abord la main au milieu de l'image, puis déplace-la franchement sur le côté.</p>
+        <p>Les options : qu'est-ce qu'il y a devant moi, de quelle couleur est-ce, lis-moi le texte,
+          quelle heure est-il, bips d'obstacle marche/arrêt.</p>
+        <p><strong>Bips d'obstacle</strong> (caméra arrière) : graves, de plus en plus rapprochés quand
+          l'obstacle approche, du côté de l'obstacle. Un son continu : stop, c'est tout près.</p>
+      </details>
+
+      <p class="petit discret">La caméra n'est analysée que dans ton navigateur : aucune image n'est
+        envoyée nulle part.</p>
+    </div>
+  </section>
+
+  <!-- ÉCRAN 2 : l'assistant. role="application" : un lecteur d'écran laisse passer les
+       flèches et les lettres au lieu de s'en servir pour naviguer dans la page. -->
+  <section id="ecran-principal" class="ecran" role="application" tabindex="-1"
+           aria-label="Écho. Flèches pour choisir, Entrée pour valider, H pour l'aide.">
+    <header class="tableau">
+      <p id="info-camera" class="badge">—</p>
+      <p id="info-option" class="option-courante">—</p>
+    </header>
+
+    <div class="corps">
+      <div id="scene" class="scene">
+        <video id="video" playsinline muted aria-hidden="true"></video>
+        <canvas id="calque" aria-hidden="true"></canvas>
+        <p id="etat-main" class="etat-main">—</p>
+      </div>
+
+      <aside class="panneau">
+        <p id="message" class="message" aria-live="polite"></p>
+        <p class="ligne-etat">
+          <span id="pastille" class="pastille" hidden></span>
+          <span id="info-obstacle">—</span>
+        </p>
+        <p id="etat-ia" class="petit discret" aria-live="polite"></p>
+
+        <nav class="actions" aria-label="Commandes">
+          <button data-action="precedent">◀ Précédent</button>
+          <button data-action="valider" class="valider">👍 Valider</button>
+          <button data-action="suivant">Suivant ▶</button>
+          <button data-action="camera">✌️ Caméra</button>
+          <button data-action="stop">✊ Stop</button>
+          <button data-action="repeter">☝️ Répéter</button>
+          <button data-action="aide" class="large">🤟 Aide</button>
+        </nav>
+      </aside>
+    </div>
   </section>
 
 </body>

@@ -1,106 +1,196 @@
-/* GéoLens — styles. Pensé d'abord pour un téléphone en mode portrait. */
+/* Écho — mise en page mobile en portrait d'abord, très contrastée.
+ *
+ * Fond sombre et texte clair : moins d'éblouissement pour beaucoup de personnes
+ * malvoyantes. Tailles en rem : le texte suit le zoom. Cibles tactiles ≥ 48 px.
+ * Le focus clavier est toujours très visible.
+ */
+
+:root {
+  --fond: #0b1018;
+  --panneau: #141c28;
+  --texte: #eef3fa;
+  --discret: #a9b6c8;
+  --accent: #f2c14e;
+  --accent-texte: #1a1300;
+  --cyan: #5ce1e6;
+  --rayon: 14px;
+}
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
-body {
+html, body {
   margin: 0;
-  font-family: system-ui, sans-serif;
-  background: #111;
-  color: #eee;
+  min-height: 100%;
+  background: var(--fond);
+  color: var(--texte);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 1.05rem;
+  line-height: 1.45;
+  -webkit-tap-highlight-color: transparent;
 }
 
-button, select, a.bouton, #fiche-lien {
-  font: inherit;
-  padding: 0.5em 0.9em;
-  border: 1px solid #555;
-  border-radius: 8px;
-  background: #222;
-  color: #eee;
-  text-decoration: none;
+:focus-visible { outline: 3px solid var(--cyan); outline-offset: 3px; }
+
+button, select { font: inherit; color: inherit; }
+
+button {
+  min-height: 48px;
+  padding: 0.5rem 0.7rem;
+  border: 2px solid #3a4a62;
+  border-radius: var(--rayon);
+  background: var(--panneau);
   cursor: pointer;
+  touch-action: manipulation;
 }
+button:active { transform: scale(0.97); }
 
-.petit { font-size: 0.85em; color: #aaa; }
+.ecran { display: none; }
+.ecran.actif { display: block; }
 
-/* Un seul écran visible à la fois : main.js déplace la classe "actif". */
-.ecran { display: none; min-height: 100dvh; }
-.ecran.actif { display: flex; flex-direction: column; }
+.petit { font-size: 0.88rem; }
+.discret { color: var(--discret); }
 
 /* ---------- Accueil ---------- */
-#ecran-accueil {
+
+.colonne {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: max(1.5rem, env(safe-area-inset-top)) 1rem 2rem;
+}
+.logo { font-size: 3rem; margin: 0; text-align: center; }
+h1 { font-size: 3rem; margin: 0; text-align: center; }
+.sous-titre { text-align: center; font-size: 1.25rem; color: var(--accent); margin-top: 0.2rem; }
+
+.bouton-principal {
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  text-align: center;
-  padding: 2em;
-  gap: 1em;
-}
-.bouton-principal {
-  font-size: 1.3em;
-  padding: 0.7em 2em;
-  background: #f5a623;
-  color: #111;
+  gap: 0.3rem;
+  width: 100%;
+  min-height: 34vh;
+  margin: 1.5rem 0 1rem;
+  font-size: 2.2rem;
+  font-weight: 700;
+  background: var(--accent);
+  color: var(--accent-texte);
   border: none;
+  border-radius: 24px;
 }
+.bouton-principal .petit { font-weight: 500; font-size: 1rem; }
 
-/* ---------- Scan ---------- */
-#ecran-scan { position: relative; overflow: hidden; height: 100dvh; }
+.conseil { font-size: 1.1rem; text-align: center; }
 
-/* object-fit: cover = la vidéo remplit l'écran sans être déformée (les bords sont rognés) */
-#video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-
-/* Cadre indicatif : l'IA analyse un carré au centre de l'image */
-.viseur {
-  position: absolute;
-  top: 50%; left: 50%;
-  width: min(75vw, 60vh);
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  border: 3px solid rgba(255, 255, 255, 0.8);
-  border-radius: 12px;
-  pointer-events: none;
+.reglages {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.8rem 1rem;
+  background: var(--panneau);
+  border-radius: var(--rayon);
 }
+.option { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; min-height: 44px; }
+.option input[type="checkbox"] { width: 1.4rem; height: 1.4rem; accent-color: var(--accent); }
+.option select { min-height: 44px; padding: 0 0.6rem; background: var(--fond); border: 2px solid #3a4a62; border-radius: 10px; }
 
-.bandeau-bas {
-  position: absolute;
-  left: 0; right: 0; bottom: 0;
-  padding: 1em 1em calc(1em + env(safe-area-inset-bottom));
-  background: rgba(0, 0, 0, 0.6);
+.memo { margin: 1rem 0; padding: 0.8rem 1rem; background: var(--panneau); border-radius: var(--rayon); }
+.memo summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+.memo table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.memo caption { text-align: left; color: var(--discret); padding: 0.3rem 0; }
+.memo th, .memo td { text-align: left; padding: 0.35rem 0.3rem; border-top: 1px solid #263246; vertical-align: top; }
+.memo th { font-weight: 600; }
+kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 0.3em;
+  border: 1px solid #4b5d78;
+  border-radius: 6px;
+  font: 600 0.85em ui-monospace, monospace;
   text-align: center;
 }
-#label-ia { margin: 0 0 0.5em; font-size: 1.2em; }
 
-.jauge { height: 8px; background: #333; border-radius: 4px; overflow: hidden; margin-bottom: 0.8em; }
-#jauge-remplie { height: 100%; width: 0; background: #f5a623; transition: width 0.15s; }
-#jauge-remplie.sure { background: #4caf50; }
+/* ---------- Assistant ---------- */
 
-/* ---------- Résultat ---------- */
-#ecran-resultat { padding: 1em; gap: 0.6em; }
+#ecran-principal.actif {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-height: 100dvh;
+  padding: max(0.6rem, env(safe-area-inset-top)) 0.6rem max(0.6rem, env(safe-area-inset-bottom));
+}
+#ecran-principal:focus { outline: none; }
 
-.fiche { display: flex; gap: 1em; align-items: center; }
-#fiche-photo { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; background: #222; }
-#fiche-photo:not([src]) { display: none; }
-.fiche h2 { margin: 0 0 0.3em; font-size: 1.3em; }
-#fiche-drapeau { vertical-align: middle; border-radius: 3px; }
-#fiche-distance { margin: 0; color: #f5a623; }
-#fiche-resume { margin: 0; line-height: 1.4; }
+.tableau { display: grid; gap: 0.4rem; }
+.tableau p { margin: 0; }
+.badge {
+  justify-self: start;
+  padding: 0.25rem 0.7rem;
+  background: var(--panneau);
+  border: 1px solid #2c3a50;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.option-courante { font-size: 1.35rem; font-weight: 700; color: var(--accent); }
 
-.actions { display: flex; gap: 0.5em; flex-wrap: wrap; }
+.corps { display: grid; gap: 0.6rem; }
 
-.onglets { display: flex; gap: 0.3em; }
-.onglets button { flex: 1; }
-.onglets button.actif { background: #f5a623; color: #111; border-color: #f5a623; }
-
-/* Les 3 vues ont une hauteur fixe : Leaflet et Three.js ont besoin d'une taille connue. */
-.vue { display: none; height: 45vh; min-height: 260px; border-radius: 8px; overflow: hidden; background: #000; position: relative; }
-.vue.actif { display: block; }
-.vue canvas { display: block; }
-
-#boussole-texte {
+/* La zone a les proportions de la caméra (--ratio, réglé par main.js) : vidéo et cadres coïncident. */
+.scene {
+  --ratio: 0.75;
+  position: relative;
+  justify-self: center;
+  width: min(100%, calc(58dvh * var(--ratio)));
+  aspect-ratio: var(--ratio);
+  background: #05080d;
+  border-radius: var(--rayon);
+  overflow: hidden;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.scene video, .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.scene video { object-fit: cover; }
+/* Caméra tournée vers l'utilisateur : on l'affiche comme un miroir, la main droite à droite. */
+.scene video.miroir { transform: scaleX(-1); }
+.etat-main {
   position: absolute;
-  left: 0; right: 0; bottom: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   margin: 0;
-  padding: 0.6em;
-  background: rgba(0, 0, 0, 0.6);
-  text-align: center;
+  padding: 0.35rem 0.6rem;
+  background: rgba(5, 8, 13, 0.8);
+  font-weight: 600;
+  font-size: 0.95rem;
 }
-#boussole-texte.droit-devant { color: #4caf50; font-weight: bold; }
+
+.panneau { display: grid; gap: 0.6rem; align-content: start; }
+.panneau p { margin: 0; }
+
+.message {
+  min-height: 4.5rem;
+  padding: 0.7rem 0.9rem;
+  background: var(--panneau);
+  border-left: 5px solid var(--accent);
+  border-radius: var(--rayon);
+  font-size: 1.15rem;
+}
+.ligne-etat { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+.pastille { width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid #fff; flex: none; }
+
+.actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
+.actions .valider { background: var(--accent); color: var(--accent-texte); border-color: var(--accent); font-weight: 700; }
+.actions .large { grid-column: 1 / -1; }
+
+/* Grand écran : la caméra à gauche, le reste à droite. */
+@media (min-width: 900px) {
+  #ecran-principal.actif { height: 100dvh; }
+  .corps { grid-template-columns: 1fr 24rem; flex: 1; min-height: 0; }
+  .scene { width: min(100%, calc((100dvh - 9rem) * var(--ratio))); align-self: start; }
+  .panneau { overflow-y: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:active { transform: none; }
+}
